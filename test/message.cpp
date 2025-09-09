@@ -61,16 +61,35 @@ TEST(TestHeader, simpleWriting) {
 }
 
 TEST(TestLabel, parsing) {
-  // \x06google\x03com\x00
-  uint8_t buf[7] = {0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65};
+  // \x06google
+  std::vector<uint8_t> buf = {0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65};
 
   Label label;
 
-  size_t s = parseLabel(buf, sizeof(buf), &label);
+  size_t s = parseLabel(buf.data(), buf.size(), &label);
   ASSERT_EQ(6, label.len);
 
   ASSERT_THAT(std::vector(label.str, label.str + label.len),
-              testing::ElementsAreArray(std::vector(buf + 1, buf + 7)));
+              testing::ElementsAreArray(buf.begin() + 1, buf.end()));
+}
+
+TEST(TestLabel, writing) {
+  // \x06google
+  std::vector<uint8_t> res = {0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65};
+
+  Label label = {
+      .len = 6,
+      .str = res.data() + 1,
+  };
+
+  uint8_t got[512] = {0};
+
+  size_t s = writeLabel(got, sizeof got, &label);
+
+  ASSERT_EQ(s, res.size());
+
+  ASSERT_THAT(std::vector(got, got + s),
+              testing::ElementsAreArray(res.begin(), res.end()));
 }
 
 TEST(TestLabels, parsing) {
@@ -93,6 +112,39 @@ TEST(TestLabels, parsing) {
   get_vector(&l, 1, &label);
   ASSERT_THAT(std::vector(label.str, label.str + label.len),
               testing::ElementsAreArray(std::vector(buf + 8, buf + 11)));
+
+  free_vector(&l);
+}
+
+TEST(TestLabels, writing) {
+  // \x06google\x03com\x00
+  uint8_t buf[12] = {
+      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
+  };
+  Labels l;
+  init_vector(&l);
+  size_t s = parseLabels(buf, sizeof(buf), &l);
+
+  ASSERT_EQ(2, len_vector(&l));
+
+  Label label;
+  get_vector(&l, 0, &label);
+
+  ASSERT_THAT(std::vector(label.str, label.str + label.len),
+              testing::ElementsAreArray(std::vector(buf + 1, buf + 7)));
+
+  get_vector(&l, 1, &label);
+  ASSERT_THAT(std::vector(label.str, label.str + label.len),
+              testing::ElementsAreArray(std::vector(buf + 8, buf + 11)));
+
+  uint8_t got[512] = {0};
+
+  s = writeLabels(got, sizeof got, &l);
+
+  ASSERT_EQ(s, sizeof buf);
+
+  ASSERT_THAT(std::vector(got, got + s),
+              testing::ElementsAreArray(buf, buf + sizeof buf));
 
   free_vector(&l);
 }

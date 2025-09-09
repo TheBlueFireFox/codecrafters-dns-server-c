@@ -112,7 +112,9 @@ size_t writeLabels(uint8_t *const buf, size_t bufSize,
     size_t s = writeLabel(buf + i, bufSize - i, l);
     i += s;
   }
+
   buf[i] = '\0';
+
   return i + 1;
 }
 
