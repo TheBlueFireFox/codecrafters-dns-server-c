@@ -1,5 +1,8 @@
+#include <string.h>
+
 #include "message.h"
 #include "utils.h"
+#include "vector.h"
 
 uint16_t toHost(uint16_t x) { return (x >> 8) | (x << 8); }
 
@@ -37,7 +40,7 @@ size_t parseHeader(const uint8_t *const buf, Header *header) {
   buf[off] = (uint8_t)(v >> 8);                                                \
   buf[off + 1] = (uint8_t)v;
 
-size_t writeHeader(uint8_t *const buf, const Header *header) {
+size_t writeHeader(uint8_t *const buf, Header *const header) {
   // 0
   writeUint16(buf, 0, header->id);
   // 2
@@ -62,6 +65,64 @@ size_t writeHeader(uint8_t *const buf, const Header *header) {
   return HEADER_SIZE;
 }
 
+size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label) {
+  if (buf[0] == 0) {
+    return 0;
+  }
+
+  ASSERT(buf[0] < bufSize);
+
+  label->len = buf[0];
+  label->str = buf + 1;
+
+  return label->len + 1;
+}
+
+size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label) {
+  size_t len = label->len + 1;
+  ASSERT(bufSize >= len);
+
+  buf[0] = (uint8_t)label->len;
+
+  memcpy(buf + 1, label->str, label->len);
+
+  return len;
+}
+
+size_t parseLabels(const uint8_t *const buf, size_t bufSize,
+                   Labels *questions) {
+  size_t i = 0;
+  while (buf[i] != '\0') {
+    Label l;
+    size_t s = parseLabel(buf + i, bufSize - i, &l);
+    if (s == 0)
+      break;
+
+    i += s;
+    push_vector(questions, l);
+  }
+
+  return i + 1;
+}
+
+size_t writeLabels(uint8_t *const buf, size_t bufSize,
+                   Labels *const questions) {
+  size_t i = 0;
+  for (each_vector(l, questions)) {
+    size_t s = writeLabel(buf + i, bufSize - i, l);
+    i += s;
+  }
+  buf[i] = '\0';
+  return i + 1;
+}
+
+void initMessage(Message *message) {
+  message->header = (Header){0};
+  init_vector(&message->questions);
+}
+
+void freeMessage(Message *message) { free_vector(&message->questions); }
+
 size_t parseMessage(const uint8_t *const buf, size_t bufSize,
                     Message *message) {
 
@@ -75,7 +136,7 @@ size_t parseMessage(const uint8_t *const buf, size_t bufSize,
 }
 
 size_t writeMessage(uint8_t *const buf, size_t bufSize,
-                    const Message *message) {
+                    Message *const message) {
   ASSERT(bufSize >= MESSAGE_SIZE);
 
   size_t hSize = writeHeader(buf, &message->header);

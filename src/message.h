@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "vector.h"
+
 #define MESSAGE_SIZE 512
 
 #define HEADER_SIZE 12
@@ -52,16 +54,98 @@ typedef struct Header Header;
 
 size_t parseHeader(const uint8_t *const buf, Header *header);
 
-size_t writeHeader(uint8_t *const buf, const Header *header);
+size_t writeHeader(uint8_t *const buf, Header *header);
+
+enum Type {
+  A = 1,      // a host address
+  NS = 2,     // an authoritative name server
+  MD = 3,     // a mail destination (Obsolete - use MX)
+  MF = 4,     // a mail forwarder (Obsolete - use MX)
+  CNAME = 5,  // the canonical name for an alias
+  SOA = 6,    // marks the start of a zone of authority
+  MB = 7,     // a mailbox domain name (EXPERIMENTAL)
+  MG = 8,     // a mail group member (EXPERIMENTAL)
+  MR = 9,     // a mail rename domain name (EXPERIMENTAL)
+  TNULL = 10, // a null RR (EXPERIMENTAL)
+  WKS = 11,   // a well known service description
+  PTR = 12,   // a domain name pointer
+  HINFO = 13, // host information
+  MINFO = 14, // mailbox or mail list information
+  MX = 15,    // mail exchange
+  TXT = 16,   // text strings
+};
+
+enum Class {
+  IN = 1, // the Internet
+  CS = 2, // the CSNET class (Obsolete - used only for examples in some obsolete
+          // RFCs)
+  CH = 3, // the CHAOS class
+  HS = 4, // Hesiod [Dyer 87]
+
+};
+
+struct Label {
+  size_t len;
+  const uint8_t *str;
+};
+
+typedef struct Label Label;
+
+size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label);
+
+size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label);
+
+typedef Vector(Label) Labels;
+
+size_t parseLabels(const uint8_t *const buf, size_t bufSize, Labels *questions);
+
+size_t writeLabels(uint8_t *const buf, size_t bufSize, Labels *const questions);
+
+//                                    1  1  1  1  1  1
+//      0  1  2  3  4  5  6  7  8  9  0  1  2  3  4  5
+//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+//    |                                               |
+//    /                     QNAME                     /
+//    /                                               /
+//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+//    |                     QTYPE                     |
+//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+//    |                     QCLASS                    |
+//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+struct Question {
+  Labels name;
+  uint16_t type;
+  uint16_t tclass;
+};
+
+typedef struct Question Question;
+
+size_t parseQuestion(const uint8_t *const buf, size_t bufSize,
+                     Question *question);
+
+size_t writeQuestion(uint8_t *const buf, size_t bufSize,
+                     Question *const question);
+
+typedef Vector(Question) Questions;
+
+size_t parseQuestions(const uint8_t *const buf, size_t bufSize,
+                      Questions *questions);
+
+size_t writeQuestions(uint8_t *const buf, size_t bufSize,
+                      Questions *const questions);
 
 struct Message {
   Header header;
+  Questions questions;
 };
 
 typedef struct Message Message;
 
+void initMessage(Message *message);
+void freeMessage(Message *message);
+
 size_t parseMessage(const uint8_t *const buf, size_t bufSize, Message *message);
 
-size_t writeMessage(uint8_t *const buf, size_t bufSize, const Message *message);
+size_t writeMessage(uint8_t *const buf, size_t bufSize, Message *const message);
 
 #endif

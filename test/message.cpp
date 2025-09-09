@@ -59,3 +59,40 @@ TEST(TestHeader, simpleWriting) {
   ASSERT_THAT(buf2,
               testing::ElementsAreArray(buf, sizeof(buf) / sizeof(buf[0])));
 }
+
+TEST(TestLabel, parsing) {
+  // \x06google\x03com\x00
+  uint8_t buf[7] = {0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65};
+
+  Label label;
+
+  size_t s = parseLabel(buf, sizeof(buf), &label);
+  ASSERT_EQ(6, label.len);
+
+  ASSERT_THAT(std::vector(label.str, label.str + label.len),
+              testing::ElementsAreArray(std::vector(buf + 1, buf + 7)));
+}
+
+TEST(TestLabels, parsing) {
+  // \x06google\x03com\x00
+  uint8_t buf[12] = {
+      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
+  };
+  Labels l;
+  init_vector(&l);
+  size_t s = parseLabels(buf, sizeof(buf), &l);
+
+  ASSERT_EQ(2, len_vector(&l));
+
+  Label label;
+  get_vector(&l, 0, &label);
+
+  ASSERT_THAT(std::vector(label.str, label.str + label.len),
+              testing::ElementsAreArray(std::vector(buf + 1, buf + 7)));
+
+  get_vector(&l, 1, &label);
+  ASSERT_THAT(std::vector(label.str, label.str + label.len),
+              testing::ElementsAreArray(std::vector(buf + 8, buf + 11)));
+
+  free_vector(&l);
+}

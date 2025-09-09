@@ -35,7 +35,8 @@ endif()
 
 # ------------------------------ BUILD ------------------------------
 
-add_library(dns-server-lib STATIC src/message.c src/processing.c)
+add_library(dns-server-lib STATIC src/message.c src/processing.c
+                                  src/vector.c)
 
 target_include_directories(dns-server-lib PUBLIC src)
 
