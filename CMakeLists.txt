@@ -19,7 +19,7 @@ if(LOCAL)
   include(FetchContent)
   FetchContent_Declare(
     googletest
-    URL https://github.com/google/googletest/archive/52eb8108c5bdec04579160ae17225d66034bd723.zip
+    URL https://github.com/google/googletest/releases/download/v1.17.0/googletest-1.17.0.tar.gz
         DOWNLOAD_EXTRACT_TIMESTAMP
         1)
 
@@ -28,33 +28,28 @@ if(LOCAL)
   set(gtest_force_shared_crt
       ON
       CACHE BOOL "" FORCE)
+  set(FETCHCONTENT_QUIET OFF)
   FetchContent_MakeAvailable(googletest)
 
 endif()
 
 # ------------------------------ BUILD ------------------------------
 
-add_library(
-  dns-server-lib STATIC
-  src/message.c
-  src/processing.c
-)
+add_library(dns-server-lib STATIC src/message.c src/processing.c)
 
 target_include_directories(dns-server-lib PUBLIC src)
 
 add_executable(dns-server src/main.c)
 target_link_libraries(dns-server PRIVATE dns-server-lib)
 
-
 # ------------------------------ TESTS ------------------------------
 
 if(LOCAL)
   enable_testing()
+  include(GoogleTest)
 
   add_executable(dns-server-test test/message.cpp)
-  target_link_libraries(dns-server-test dns-server-lib GTest::gtest_main)
+  target_link_libraries(dns-server-test dns-server-lib GTest::gmock_main)
 
-  include(GoogleTest)
   gtest_discover_tests(dns-server-test)
 endif()
-
