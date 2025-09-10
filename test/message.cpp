@@ -1,8 +1,11 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <string>
+
 extern "C" {
 #include "message.h"
+#include "vector.h"
 }
 
 TEST(TestHeader, simpleParsing) {
@@ -60,6 +63,14 @@ TEST(TestHeader, simpleWriting) {
               testing::ElementsAreArray(buf, sizeof(buf) / sizeof(buf[0])));
 }
 
+void testLabel(Label *label, size_t size, const uint8_t *startBuf,
+               const uint8_t *endBuf) {
+  ASSERT_EQ(size, label->len);
+
+  ASSERT_THAT(std::vector(label->str, label->str + label->len),
+              testing::ElementsAreArray(startBuf, endBuf));
+}
+
 TEST(TestLabel, parsing) {
   // \x06google
   std::vector<uint8_t> buf = {0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65};
@@ -67,10 +78,7 @@ TEST(TestLabel, parsing) {
   Label label;
 
   size_t s = parseLabel(buf.data(), buf.size(), &label);
-  ASSERT_EQ(6, label.len);
-
-  ASSERT_THAT(std::vector(label.str, label.str + label.len),
-              testing::ElementsAreArray(buf.begin() + 1, buf.end()));
+  testLabel(&label, 6, buf.data() + 1, buf.data() + buf.size());
 }
 
 TEST(TestLabel, writing) {
@@ -106,12 +114,10 @@ TEST(TestLabels, parsing) {
   Label label;
   get_vector(&l, 0, &label);
 
-  ASSERT_THAT(std::vector(label.str, label.str + label.len),
-              testing::ElementsAreArray(std::vector(buf + 1, buf + 7)));
+  testLabel(&label, 6, buf + 1, buf + 7);
 
   get_vector(&l, 1, &label);
-  ASSERT_THAT(std::vector(label.str, label.str + label.len),
-              testing::ElementsAreArray(std::vector(buf + 8, buf + 11)));
+  testLabel(&label, 3, buf + 8, buf + 11);
 
   free_vector(&l);
 }
@@ -129,13 +135,10 @@ TEST(TestLabels, writing) {
 
   Label label;
   get_vector(&l, 0, &label);
-
-  ASSERT_THAT(std::vector(label.str, label.str + label.len),
-              testing::ElementsAreArray(std::vector(buf + 1, buf + 7)));
+  testLabel(&label, 6, buf + 1, buf + 7);
 
   get_vector(&l, 1, &label);
-  ASSERT_THAT(std::vector(label.str, label.str + label.len),
-              testing::ElementsAreArray(std::vector(buf + 8, buf + 11)));
+  testLabel(&label, 3, buf + 8, buf + 11);
 
   uint8_t got[512] = {0};
 
@@ -147,4 +150,106 @@ TEST(TestLabels, writing) {
               testing::ElementsAreArray(buf, buf + sizeof buf));
 
   free_vector(&l);
+}
+
+TEST(TestQuestion, parsing) {
+  // \x06google\x03com\x00
+  Question msg;
+  initQuestion(&msg);
+
+  uint8_t buf[] = {
+      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
+      0x03, 0x63, 0x6f, 0x6d,                   // com
+      0x00,                                     // done
+      0x00, 0x01,                               // type
+      0x00, 0x01                                // class
+  };
+  size_t s = parseQuestion(buf, sizeof(buf), &msg);
+
+  ASSERT_EQ(s, sizeof buf);
+
+  ASSERT_EQ(2, len_vector(&msg.name));
+
+  ASSERT_EQ(msg.qtype, A);
+  ASSERT_EQ(msg.qclass, IN);
+
+  freeQuestion(&msg);
+}
+
+void setupQuestion(Question *q, std::vector<std::string> &strs) {
+  initQuestion(q);
+  q->qtype = A;
+  q->qclass = IN;
+
+  for (const auto &p : strs) {
+    Label label;
+    label.str = (uint8_t *)p.data();
+    label.len = p.size();
+    push_vector(&q->name, label);
+  }
+}
+
+TEST(TestQuestion, writing) {
+  // \x06google\x03com\x00
+  const uint8_t exp[] = {
+      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
+      0x03, 0x63, 0x6f, 0x6d,                   // com
+      0x00,                                     // done
+      0x00, 0x01,                               // type
+      0x00, 0x01                                // class
+  };
+
+  std::vector<std::string> strs = {"google", "com"};
+  Question q;
+  setupQuestion(&q, strs);
+
+  uint8_t buf[512] = {0};
+
+  size_t s = writeQuestion(buf, sizeof buf, &q);
+
+  EXPECT_EQ(s, sizeof exp);
+
+  ASSERT_THAT(std::vector(buf, buf + s),
+              testing::ElementsAreArray(exp, exp + sizeof exp));
+
+  freeQuestion(&q);
+}
+
+TEST(TestQuestions, writing) {
+  // \x06google\x03com\x00
+  const uint8_t exp[] = {
+      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
+      0x03, 0x63, 0x6f, 0x6d,                   // com
+      0x00,                                     // done
+      0x00, 0x01,                               // type
+      0x00, 0x01,                               // class
+      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
+      0x02, 0x63, 0x68,                         // ch
+      0x00,                                     // done
+      0x00, 0x01,                               // type
+      0x00, 0x01                                // class
+  };
+
+  Questions questions;
+  initQuestions(&questions);
+
+  std::vector<std::string> strs = {"google", "com"};
+  Question q;
+  setupQuestion(&q, strs);
+  push_vector(&questions, q);
+
+  std::vector<std::string> strs2 = {"google", "ch"};
+  setupQuestion(&q, strs2);
+  push_vector(&questions, q);
+
+  uint8_t buf[512] = {0};
+
+  size_t s = writeQuestions(buf, sizeof buf, &questions);
+
+  EXPECT_EQ(s, sizeof exp);
+
+  ASSERT_THAT(std::vector(buf, buf + s),
+              testing::ElementsAreArray(exp, exp + sizeof exp));
+
+  freeQuestions(&questions);
 }

@@ -11,6 +11,10 @@ uint16_t toHost(uint16_t x) { return (x >> 8) | (x << 8); }
 #define getM(buf, off, x, m) (*(buf + off) >> x) & m
 #define getV(buf, off, x) getM(buf, off, x, 0x01)
 
+#define writeUint16(buf, off, v)                                               \
+  buf[off] = (uint8_t)(v >> 8);                                                \
+  buf[off + 1] = (uint8_t)v;
+
 size_t parseHeader(const uint8_t *const buf, Header *header) {
   // 0
   header->id = toHostM(buf, 0);
@@ -35,10 +39,6 @@ size_t parseHeader(const uint8_t *const buf, Header *header) {
 
   return HEADER_SIZE;
 }
-
-#define writeUint16(buf, off, v)                                               \
-  buf[off] = (uint8_t)(v >> 8);                                                \
-  buf[off + 1] = (uint8_t)v;
 
 size_t writeHeader(uint8_t *const buf, Header *const header) {
   // 0
@@ -89,6 +89,10 @@ size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label) {
   return len;
 }
 
+void initLabels(Labels *labels) { init_vector(labels); }
+
+void freeLabels(Labels *labels) { free_vector(labels); }
+
 size_t parseLabels(const uint8_t *const buf, size_t bufSize,
                    Labels *questions) {
   size_t i = 0;
@@ -118,9 +122,61 @@ size_t writeLabels(uint8_t *const buf, size_t bufSize,
   return i + 1;
 }
 
+void initQuestion(Question *question) { initLabels(&question->name); }
+void freeQuestion(Question *question) { freeLabels(&question->name); }
+
+size_t parseQuestion(const uint8_t *const buf, size_t bufSize,
+                     Question *question) {
+  size_t s = parseLabels(buf, bufSize, &question->name);
+  ASSERT(bufSize >= s + 4);
+
+  question->qtype = toHostM(buf, s);
+  question->qclass = toHostM(buf, s + 2);
+
+  return s + 4;
+}
+
+size_t writeQuestion(uint8_t *const buf, size_t bufSize,
+                     Question *const question) {
+
+  size_t s = writeLabels(buf, bufSize, &question->name);
+  ASSERT(bufSize >= s + 4);
+
+  writeUint16(buf, s, question->qtype);
+  writeUint16(buf, s + 2, question->qclass);
+
+  return s + 4;
+}
+
+void initQuestions(Questions *questions) { init_vector(questions); }
+void freeQuestions(Questions *questions) { free_vector(questions); }
+
+size_t parseQuestions(const uint8_t *const buf, size_t bufSize,
+                      Questions *questions, size_t qdcount) {
+  size_t off = 0;
+  for (size_t i = 0; i < qdcount; i += 1) {
+    Question q;
+    initQuestion(&q);
+    off += parseQuestion(buf + off, bufSize - off, &q);
+    push_vector(questions, q);
+  }
+
+  return off;
+}
+
+size_t writeQuestions(uint8_t *const buf, size_t bufSize,
+                      Questions *const questions) {
+  size_t off = 0;
+  for (each_vector(q, questions)) {
+    off += writeQuestion(buf + off, bufSize - off, q);
+  }
+
+  return off;
+}
+
 void initMessage(Message *message) {
   message->header = (Header){0};
-  init_vector(&message->questions);
+  initQuestions(&message->questions);
 }
 
 void freeMessage(Message *message) { free_vector(&message->questions); }
@@ -132,9 +188,10 @@ size_t parseMessage(const uint8_t *const buf, size_t bufSize,
 
   size_t hSize = parseHeader(buf, &message->header);
   ASSERT(hSize == HEADER_SIZE);
+  size_t qSize = parseQuestions(buf + hSize, bufSize - hSize, &message->questions,
+                                message->header.qdcount);
 
-  // TODO: parse questions
-  return hSize;
+  return hSize + qSize;
 }
 
 size_t writeMessage(uint8_t *const buf, size_t bufSize,
@@ -144,7 +201,8 @@ size_t writeMessage(uint8_t *const buf, size_t bufSize,
   size_t hSize = writeHeader(buf, &message->header);
   ASSERT(hSize == HEADER_SIZE);
 
-  // TODO: write questions
+  size_t qSize =
+      writeQuestions(buf + hSize, bufSize - hSize, &message->questions);
 
-  return hSize;
+  return hSize + qSize;
 }

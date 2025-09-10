@@ -97,6 +97,9 @@ size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label);
 
 typedef Vector(Label) Labels;
 
+void initLabels(Labels *labels);
+void freeLabels(Labels *labels);
+
 size_t parseLabels(const uint8_t *const buf, size_t bufSize, Labels *questions);
 
 size_t writeLabels(uint8_t *const buf, size_t bufSize, Labels *const questions);
@@ -114,11 +117,14 @@ size_t writeLabels(uint8_t *const buf, size_t bufSize, Labels *const questions);
 //    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
 struct Question {
   Labels name;
-  uint16_t type;
-  uint16_t tclass;
+  uint16_t qtype;
+  uint16_t qclass;
 };
 
 typedef struct Question Question;
+
+void initQuestion(Question *question);
+void freeQuestion(Question *question);
 
 size_t parseQuestion(const uint8_t *const buf, size_t bufSize,
                      Question *question);
@@ -128,8 +134,11 @@ size_t writeQuestion(uint8_t *const buf, size_t bufSize,
 
 typedef Vector(Question) Questions;
 
+void initQuestions(Questions *questions);
+void freeQuestions(Questions *questions);
+
 size_t parseQuestions(const uint8_t *const buf, size_t bufSize,
-                      Questions *questions);
+                      Questions *questions, size_t qdcount);
 
 size_t writeQuestions(uint8_t *const buf, size_t bufSize,
                       Questions *const questions);

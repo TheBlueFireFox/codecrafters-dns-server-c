@@ -5,7 +5,7 @@ project(codecrafters-dns-server)
 set(CMAKE_C_STANDARD 23) # Enable the C23 standard
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-set(CMAKE_CXX_STANDARD 23) # Enable the C23 standard
+set(CMAKE_CXX_STANDARD 23) # Enable the C++23 standard
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
