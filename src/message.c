@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "message.h"
@@ -14,6 +15,12 @@ uint16_t toHost(uint16_t x) { return (x >> 8) | (x << 8); }
 #define writeUint16(buf, off, v)                                               \
   buf[off] = (uint8_t)(v >> 8);                                                \
   buf[off + 1] = (uint8_t)v;
+
+#define writeUint32(buf, off, v)                                               \
+  buf[off] = (uint8_t)(v >> (8 * 3));                                          \
+  buf[off + 1] = (uint8_t)(v >> (8 * 2));                                      \
+  buf[off + 2] = (uint8_t)(v >> (8 * 1));                                      \
+  buf[off + 3] = (uint8_t)v;
 
 size_t parseHeader(const uint8_t *const buf, Header *header) {
   // 0
@@ -149,7 +156,13 @@ size_t writeQuestion(uint8_t *const buf, size_t bufSize,
 }
 
 void initQuestions(Questions *questions) { init_vector(questions); }
-void freeQuestions(Questions *questions) { free_vector(questions); }
+void freeQuestions(Questions *questions) {
+  for (each_vector(q, questions)) {
+    freeQuestion(q);
+  }
+
+  free_vector(questions);
+}
 
 size_t parseQuestions(const uint8_t *const buf, size_t bufSize,
                       Questions *questions, size_t qdcount) {
@@ -174,12 +187,83 @@ size_t writeQuestions(uint8_t *const buf, size_t bufSize,
   return off;
 }
 
+size_t writeARData(uint8_t *const buf, size_t bufSize, ARData *data) {
+  ASSERT(bufSize >= 4);
+
+  for (size_t i = 0; i < 4; i += 1) {
+    buf[i] = data->ip[i];
+  }
+
+  return 4;
+}
+
+void initAnswer(Answer *answer) { initLabels(&answer->name); }
+void freeAnswer(Answer *answer) { freeLabels(&answer->name); }
+
+size_t writeAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer) {
+  size_t s = writeLabels(buf, bufSize, &answer->name);
+
+  ASSERT(bufSize - s >= 12);
+
+  writeUint16(buf, s, answer->qtype);
+  s += 2;
+
+  writeUint16(buf, s, answer->qclass);
+  s += 2;
+
+  writeUint32(buf, s, answer->ttl);
+  s += 4;
+
+  // for rdlength
+  ASSERT(bufSize - s + 2 >= answer->rdlength);
+  s += 2;
+
+  size_t rdlength = 0;
+
+  switch (answer->qtype) {
+  case A:
+    rdlength = writeARData(buf + s, bufSize - s, &answer->rdata.ardata);
+    break;
+  default:
+    printf("Unsupported type %d", answer->qtype);
+    return 0;
+  }
+
+  answer->rdlength = rdlength;
+
+  writeUint16(buf, s - 2, answer->rdlength);
+
+  return s + rdlength;
+}
+
+void initAnswers(Answers *answers) { init_vector(answers); }
+void freeAnswers(Answers *answers) {
+  for (each_vector(a, answers)) {
+    freeAnswer(a);
+  }
+  free_vector(answers);
+}
+
+size_t writeAnswers(uint8_t *const buf, size_t bufSize,
+                    Answers *const answers) {
+  size_t off = 0;
+  for (each_vector(a, answers)) {
+    off += writeAnswer(buf + off, bufSize - off, a);
+  }
+
+  return off;
+}
+
 void initMessage(Message *message) {
   message->header = (Header){0};
   initQuestions(&message->questions);
+  initAnswers(&message->answers);
 }
 
-void freeMessage(Message *message) { free_vector(&message->questions); }
+void freeMessage(Message *message) {
+  freeQuestions(&message->questions);
+  freeAnswers(&message->answers);
+}
 
 size_t parseMessage(const uint8_t *const buf, size_t bufSize,
                     Message *message) {
@@ -188,8 +272,8 @@ size_t parseMessage(const uint8_t *const buf, size_t bufSize,
 
   size_t hSize = parseHeader(buf, &message->header);
   ASSERT(hSize == HEADER_SIZE);
-  size_t qSize = parseQuestions(buf + hSize, bufSize - hSize, &message->questions,
-                                message->header.qdcount);
+  size_t qSize = parseQuestions(buf + hSize, bufSize - hSize,
+                                &message->questions, message->header.qdcount);
 
   return hSize + qSize;
 }
@@ -204,5 +288,8 @@ size_t writeMessage(uint8_t *const buf, size_t bufSize,
   size_t qSize =
       writeQuestions(buf + hSize, bufSize - hSize, &message->questions);
 
-  return hSize + qSize;
+  size_t aSize = writeAnswers(buf + hSize + qSize, bufSize - hSize - qSize,
+                              &message->answers);
+
+  return hSize + qSize + aSize;
 }

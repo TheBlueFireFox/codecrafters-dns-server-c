@@ -143,9 +143,50 @@ size_t parseQuestions(const uint8_t *const buf, size_t bufSize,
 size_t writeQuestions(uint8_t *const buf, size_t bufSize,
                       Questions *const questions);
 
+struct ARData {
+  uint8_t ip[4];
+};
+
+// size_t parseARData(uint8_t *const buf, size_t bufSize, ARData *const data);
+
+typedef struct ARData ARData;
+
+size_t writeARData(uint8_t *const buf, size_t bufSize, ARData *data);
+
+struct Answer {
+  Labels name;
+  uint16_t qtype;
+  uint16_t qclass;
+  uint32_t ttl;
+  uint16_t rdlength;
+  union {
+    ARData ardata;
+  } rdata;
+};
+
+typedef struct Answer Answer;
+
+void initAnswer(Answer *answer);
+void freeAnswer(Answer *answer);
+
+// size_t parseAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer);
+
+size_t writeAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer);
+
+typedef Vector(Answer) Answers;
+
+void initAnswers(Answers *answers);
+void freeAnswers(Answers *answers);
+
+// size_t parseAnswers(const uint8_t *const buf, size_t bufSize,
+//                       Questions *questions, size_t ancount);
+
+size_t writeAnswers(uint8_t *const buf, size_t bufSize, Answers *const answers);
+
 struct Message {
   Header header;
   Questions questions;
+  Answers answers;
 };
 
 typedef struct Message Message;
