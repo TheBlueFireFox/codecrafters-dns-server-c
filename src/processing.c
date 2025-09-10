@@ -63,9 +63,11 @@ size_t processing(const uint8_t *bufIn, size_t bufInSize, uint8_t *bufOut,
   initMessage(&mOut);
 
   mOut.header.id = mIn.header.id;
-  mOut.header.qr = Response;
+  mOut.header.qr = QRResponse;
   mOut.header.opcode = mIn.header.opcode;
-  mOut.header.rd = NoError;
+  mOut.header.rd = mIn.header.rd;
+  mOut.header.rcode =
+      mIn.header.opcode == OpcodeQuery ? NoError : NotImplemented;
 
   size_t qdcount = handleQuestions(&mIn, &mOut.questions);
 

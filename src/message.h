@@ -15,8 +15,14 @@ enum RCode {
 };
 
 enum QR {
-  Query = 0,
-  Response = 1,
+  QRQuery = 0,
+  QRResponse = 1,
+};
+
+enum Opcode {
+    OpcodeQuery = 0, 
+    OpcodeIQuery = 1,
+    OpcodeStatus = 2,
 };
 
 //                                    1  1  1  1  1  1
