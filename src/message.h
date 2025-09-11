@@ -20,9 +20,9 @@ enum QR {
 };
 
 enum Opcode {
-    OpcodeQuery = 0, 
-    OpcodeIQuery = 1,
-    OpcodeStatus = 2,
+  OpcodeQuery = 0,
+  OpcodeIQuery = 1,
+  OpcodeStatus = 2,
 };
 
 //                                    1  1  1  1  1  1
@@ -106,7 +106,8 @@ typedef Vector(Label) Labels;
 void initLabels(Labels *labels);
 void freeLabels(Labels *labels);
 
-size_t parseLabels(const uint8_t *const buf, size_t bufSize, Labels *questions);
+size_t parseLabels(const uint8_t *const orgBuf, size_t orgSize,
+                   const uint8_t *const buf, size_t bufSize, Labels *questions);
 
 size_t writeLabels(uint8_t *const buf, size_t bufSize, Labels *const questions);
 
@@ -132,7 +133,8 @@ typedef struct Question Question;
 void initQuestion(Question *question);
 void freeQuestion(Question *question);
 
-size_t parseQuestion(const uint8_t *const buf, size_t bufSize,
+size_t parseQuestion(const uint8_t *const orgBuf, size_t orgSize,
+                     const uint8_t *const buf, size_t bufSize,
                      Question *question);
 
 size_t writeQuestion(uint8_t *const buf, size_t bufSize,
@@ -143,7 +145,8 @@ typedef Vector(Question) Questions;
 void initQuestions(Questions *questions);
 void freeQuestions(Questions *questions);
 
-size_t parseQuestions(const uint8_t *const buf, size_t bufSize,
+size_t parseQuestions(const uint8_t *const orgBuf, size_t orgSize,
+                      const uint8_t *const buf, size_t bufSize,
                       Questions *questions, size_t qdcount);
 
 size_t writeQuestions(uint8_t *const buf, size_t bufSize,
@@ -184,7 +187,8 @@ typedef Vector(Answer) Answers;
 void initAnswers(Answers *answers);
 void freeAnswers(Answers *answers);
 
-// size_t parseAnswers(const uint8_t *const buf, size_t bufSize,
+// size_t parseAnswers(const uint8_t*const orgBuf, size_t orgSize, const uint8_t
+// *const buf, size_t bufSize,
 //                       Questions *questions, size_t ancount);
 
 size_t writeAnswers(uint8_t *const buf, size_t bufSize, Answers *const answers);

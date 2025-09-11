@@ -1,51 +1,43 @@
 #include <string.h>
 
 #include "message.h"
-#include "processing.h"
 #include "utils.h"
 #include "vector.h"
 
 size_t handleQuestions(Message *msg, Questions *res) {
-  (void)msg;
-  Question q;
-  initQuestion(&q);
-
-  // codecrafters.io
-  const char *name[] = {"codecrafters", "io"};
-  for (size_t i = 0; i < (sizeof name / sizeof name[0]); i += 1) {
-    Label l;
-    l.str = (const uint8_t *)name[i];
-    l.len = strlen(name[i]);
-    push_vector(&q.name, l);
+  for (each_vector(q, &msg->questions)) {
+    Question qn;
+    initQuestion(&qn);
+    for (size_t i = 0; i < len_vector(&q->name); i += 1) {
+      Label l;
+      get_vector(&q->name, i, &l);
+      push_vector(&qn.name, l);
+    }
+    qn.qtype = q->qtype;
+    qn.qclass = q->qclass;
+    push_vector(res, qn);
   }
-  q.qtype = A;
-  q.qclass = IN;
-
-  push_vector(res, q);
-
   return len_vector(res);
 }
 
 size_t handleAnswers(Message *msg, Answers *res) {
-  (void)msg;
+  for (each_vector(q, &msg->questions)) {
+    Answer a;
+    initAnswer(&a);
 
-  Answer a;
-  initAnswer(&a);
+    // codecrafters.io
+    for (size_t i = 0; i < len_vector(&q->name); i += 1) {
+      Label l;
+      get_vector(&q->name, i, &l);
+      push_vector(&a.name, l);
+    }
+    a.qtype = A;
+    a.qclass = IN;
+    a.ttl = 60;
+    a.rdata.ardata = (ARData){.ip = {8, 8, 8, 8}};
 
-  // codecrafters.io
-  const char *name[] = {"codecrafters", "io"};
-  for (size_t i = 0; i < (sizeof name / sizeof name[0]); i += 1) {
-    Label l;
-    l.str = (const uint8_t *)name[i];
-    l.len = strlen(name[i]);
-    push_vector(&a.name, l);
+    push_vector(res, a);
   }
-  a.qtype = A;
-  a.qclass = IN;
-  a.ttl = 60;
-  a.rdata.ardata = (ARData){.ip = {8, 8, 8, 8}};
-
-  push_vector(res, a);
 
   return len_vector(res);
 }
