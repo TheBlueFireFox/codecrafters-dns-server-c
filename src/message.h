@@ -25,21 +25,21 @@ enum Opcode {
   OpcodeStatus = 2,
 };
 
-//                                    1  1  1  1  1  1
-//      0  1  2  3  4  5  6  7  8  9  0  1  2  3  4  5
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-//    |                      ID                       |
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-//    |QR|   Opcode  |AA|TC|RD|RA|   Z    |   RCODE   |
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-//    |                    QDCOUNT                    |
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-//    |                    ANCOUNT                    |
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-//    |                    NSCOUNT                    |
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-//    |                    ARCOUNT                    |
-//    +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+//                                 1  1  1  1  1  1
+//   0  1  2  3  4  5  6  7  8  9  0  1  2  3  4  5
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+// |                      ID                       |
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+// |QR|   Opcode  |AA|TC|RD|RA|   Z    |   RCODE   |
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+// |                    QDCOUNT                    |
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+// |                    ANCOUNT                    |
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+// |                    NSCOUNT                    |
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
+// |                    ARCOUNT                    |
+// +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
 struct Header {
   uint16_t id;
   uint8_t qr;
@@ -97,19 +97,44 @@ struct Label {
 
 typedef struct Label Label;
 
+void printLabel(Label *label);
+
 size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label);
 
 size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label);
 
 typedef Vector(Label) Labels;
 
+struct OffsetMap {
+  size_t offsetMsg;
+  size_t idxLabels;
+  Labels *labels;
+};
+
+typedef struct OffsetMap OffsetMap;
+
+typedef Vector(OffsetMap) OffsetMapping;
+
+void initOffsetMapping(OffsetMapping *map);
+void freeOffsetMapping(OffsetMapping *map);
+
+bool isOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
+              OffsetMap *om);
+
+void pushOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
+                size_t offsetMsg);
+
+
 void initLabels(Labels *labels);
 void freeLabels(Labels *labels);
+
+void printLabels(Labels *labels);
 
 size_t parseLabels(const uint8_t *const orgBuf, size_t orgSize,
                    const uint8_t *const buf, size_t bufSize, Labels *questions);
 
-size_t writeLabels(uint8_t *const buf, size_t bufSize, Labels *const questions);
+size_t writeLabels(const uint8_t *const orgBuf, uint8_t *const buf,
+                   size_t bufSize, Labels *const questions, OffsetMapping *map);
 
 //                                    1  1  1  1  1  1
 //      0  1  2  3  4  5  6  7  8  9  0  1  2  3  4  5
@@ -137,8 +162,9 @@ size_t parseQuestion(const uint8_t *const orgBuf, size_t orgSize,
                      const uint8_t *const buf, size_t bufSize,
                      Question *question);
 
-size_t writeQuestion(uint8_t *const buf, size_t bufSize,
-                     Question *const question);
+size_t writeQuestion(const uint8_t *const orgBuf, uint8_t *const buf,
+                     size_t bufSize, Question *const question,
+                     OffsetMapping *map);
 
 typedef Vector(Question) Questions;
 
@@ -149,8 +175,9 @@ size_t parseQuestions(const uint8_t *const orgBuf, size_t orgSize,
                       const uint8_t *const buf, size_t bufSize,
                       Questions *questions, size_t qdcount);
 
-size_t writeQuestions(uint8_t *const buf, size_t bufSize,
-                      Questions *const questions);
+size_t writeQuestions(const uint8_t *const orgBuf, uint8_t *const buf,
+                      size_t bufSize, Questions *const questions,
+                      OffsetMapping *map);
 
 struct ARData {
   uint8_t ip[4];
@@ -180,7 +207,8 @@ void freeAnswer(Answer *answer);
 
 // size_t parseAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer);
 
-size_t writeAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer);
+size_t writeAnswer(const uint8_t *const orgBuf, uint8_t *const buf,
+                   size_t bufSize, Answer *const answer, OffsetMapping *map);
 
 typedef Vector(Answer) Answers;
 
@@ -191,7 +219,8 @@ void freeAnswers(Answers *answers);
 // *const buf, size_t bufSize,
 //                       Questions *questions, size_t ancount);
 
-size_t writeAnswers(uint8_t *const buf, size_t bufSize, Answers *const answers);
+size_t writeAnswers(const uint8_t *const orgBuf, uint8_t *const buf,
+                    size_t bufSize, Answers *const answers, OffsetMapping *map);
 
 struct Message {
   Header header;

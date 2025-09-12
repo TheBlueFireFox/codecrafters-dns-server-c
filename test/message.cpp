@@ -122,45 +122,15 @@ TEST(TestLabels, parsing) {
   free_vector(&l);
 }
 
-TEST(TestLabels, DISABLED_multiParsing) {
-  // \x06google\x03com\x06google\x03ch\x00
-  uint8_t buf[] = {
-      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
-      0x03, 0x63, 0x6f, 0x6d,                   // com
-      0xc0, 0x00,                               // ptr to start
-      0x02, 0x63, 0x68,                         // ch
-      0x00,                                     // done
-  };
-  Labels l;
-  init_vector(&l);
-  parseLabels(buf, sizeof(buf), buf, sizeof(buf), &l);
-
-  ASSERT_EQ(4, len_vector(&l));
-
-  Label label;
-  get_vector(&l, 0, &label);
-
-  testLabel(&label, 6, buf + 1, buf + 7);
-
-  get_vector(&l, 1, &label);
-  testLabel(&label, 3, buf + 8, buf + 11);
-
-  get_vector(&l, 2, &label);
-  testLabel(&label, 6, buf + 1, buf + 7);
-
-  get_vector(&l, 3, &label);
-  testLabel(&label, 2, buf + 14, buf + 16);
-
-  free_vector(&l);
-}
-
 TEST(TestLabels, writing) {
   // \x06google\x03com\x00
   uint8_t buf[12] = {
       0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,
   };
+  OffsetMapping om;
+  initOffsetMapping(&om);
   Labels l;
-  init_vector(&l);
+  initLabels(&l);
   size_t s = parseLabels(buf, sizeof(buf), buf, sizeof(buf), &l);
 
   ASSERT_EQ(2, len_vector(&l));
@@ -174,14 +144,15 @@ TEST(TestLabels, writing) {
 
   uint8_t got[512] = {0};
 
-  s = writeLabels(got, sizeof got, &l);
+  s = writeLabels(got, got, sizeof got, &l, &om);
 
   ASSERT_EQ(s, sizeof buf);
 
   ASSERT_THAT(std::vector(got, got + s),
               testing::ElementsAreArray(buf, buf + sizeof buf));
 
-  free_vector(&l);
+  freeLabels(&l);
+  freeOffsetMapping(&om);
 }
 
 TEST(TestQuestion, parsing) {
@@ -232,12 +203,15 @@ TEST(TestQuestion, writing) {
   };
 
   std::vector<std::string> strs = {"google", "com"};
+  OffsetMapping om;
+  initOffsetMapping(&om);
+
   Question q;
   setupQuestion(&q, strs);
 
   uint8_t buf[512] = {0};
 
-  size_t s = writeQuestion(buf, sizeof buf, &q);
+  size_t s = writeQuestion(buf, buf, sizeof buf, &q, &om);
 
   EXPECT_EQ(s, sizeof exp);
 
@@ -245,22 +219,26 @@ TEST(TestQuestion, writing) {
               testing::ElementsAreArray(exp, exp + sizeof exp));
 
   freeQuestion(&q);
+  freeOffsetMapping(&om);
 }
 
 TEST(TestQuestions, writing) {
   // \x06google\x03com\x00
   const uint8_t exp[] = {
+      0x00, // ptr offset not at zero (its the header there)
       0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
       0x03, 0x63, 0x6f, 0x6d,                   // com
       0x00,                                     // done
       0x00, 0x01,                               // type
       0x00, 0x01,                               // class
-      0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, // google
       0x02, 0x63, 0x68,                         // ch
-      0x00,                                     // done
+      0xc0, 0x01,                               // ptr to google com
       0x00, 0x01,                               // type
       0x00, 0x01                                // class
   };
+
+  OffsetMapping om;
+  initOffsetMapping(&om);
 
   Questions questions;
   initQuestions(&questions);
@@ -270,20 +248,21 @@ TEST(TestQuestions, writing) {
   setupQuestion(&q, strs);
   push_vector(&questions, q);
 
-  std::vector<std::string> strs2 = {"google", "ch"};
+  std::vector<std::string> strs2 = {"ch", "google", "com"};
   setupQuestion(&q, strs2);
   push_vector(&questions, q);
 
   uint8_t buf[512] = {0};
 
-  size_t s = writeQuestions(buf, sizeof buf, &questions);
+  size_t s = writeQuestions(buf, buf + 1, sizeof buf - 1, &questions, &om);
 
-  EXPECT_EQ(s, sizeof exp);
+  EXPECT_EQ(s, sizeof exp - 1);
 
-  ASSERT_THAT(std::vector(buf, buf + s),
+  ASSERT_THAT(std::vector(buf, buf + s + 1),
               testing::ElementsAreArray(exp, exp + sizeof exp));
 
   freeQuestions(&questions);
+  freeOffsetMapping(&om);
 }
 
 TEST(TestMessage, parse) {

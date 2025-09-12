@@ -84,6 +84,12 @@ static size_t isLabelPtr(const uint8_t *const buf, size_t bufSize) {
   return off;
 }
 
+void printLabel(Label *label) {
+  for (size_t i = 0; i < label->len; i += 1) {
+    printf("%c", label->str[i]);
+  }
+}
+
 size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label) {
   if (buf[0] == 0) {
     return 0;
@@ -113,6 +119,12 @@ void initLabels(Labels *labels) { init_vector(labels); }
 
 void freeLabels(Labels *labels) { free_vector(labels); }
 
+void printLabels(Labels *labels) {
+  for (each_vector(l, labels)) {
+    printLabel(l);
+  }
+}
+
 size_t parseLabels(const uint8_t *const orgBuf, size_t orgSize,
                    const uint8_t *const buf, size_t bufSize, Labels *labels) {
   size_t i = 0;
@@ -134,17 +146,32 @@ size_t parseLabels(const uint8_t *const orgBuf, size_t orgSize,
   return i + 1;
 }
 
-size_t writeLabels(uint8_t *const buf, size_t bufSize,
-                   Labels *const questions) {
-  size_t i = 0;
-  for (each_vector(l, questions)) {
-    size_t s = writeLabel(buf + i, bufSize - i, l);
-    i += s;
+size_t writeLabels(const uint8_t *const orgBuf, uint8_t *const buf,
+                   size_t bufSize, Labels *const labels, OffsetMapping *map) {
+  size_t off = 0;
+  for (size_t idx = 0; idx < len_vector(labels); idx++) {
+    Label l;
+
+    get_vector(labels, idx, &l);
+
+    OffsetMap om;
+    if (isOffset(map, labels, idx, &om)) {
+      buf[off] = 0xc0 | (om.offsetMsg >> 8);
+      buf[off + 1] = om.offsetMsg;
+      off += 2;
+      return off;
+    }
+
+    size_t s = writeLabel(buf + off, bufSize - off, &l);
+
+    pushOffset(map, labels, idx, buf - orgBuf);
+
+    off += s;
   }
 
-  buf[i] = '\0';
+  buf[off] = '\0';
 
-  return i + 1;
+  return off + 1;
 }
 
 void initQuestion(Question *question) { initLabels(&question->name); }
@@ -162,10 +189,11 @@ size_t parseQuestion(const uint8_t *const orgBuf, size_t orgSize,
   return s + 4;
 }
 
-size_t writeQuestion(uint8_t *const buf, size_t bufSize,
-                     Question *const question) {
+size_t writeQuestion(const uint8_t *const orgBuf, uint8_t *const buf,
+                     size_t bufSize, Question *const question,
+                     OffsetMapping *map) {
 
-  size_t s = writeLabels(buf, bufSize, &question->name);
+  size_t s = writeLabels(orgBuf, buf, bufSize, &question->name, map);
   ASSERT(bufSize >= s + 4);
 
   writeUint16(buf, s, question->qtype);
@@ -197,11 +225,12 @@ size_t parseQuestions(const uint8_t *const orgBuf, size_t orgSize,
   return off;
 }
 
-size_t writeQuestions(uint8_t *const buf, size_t bufSize,
-                      Questions *const questions) {
+size_t writeQuestions(const uint8_t *const orgBuf, uint8_t *const buf,
+                      size_t bufSize, Questions *const questions,
+                      OffsetMapping *map) {
   size_t off = 0;
   for (each_vector(q, questions)) {
-    off += writeQuestion(buf + off, bufSize - off, q);
+    off += writeQuestion(orgBuf, buf + off, bufSize - off, q, map);
   }
 
   return off;
@@ -220,8 +249,9 @@ size_t writeARData(uint8_t *const buf, size_t bufSize, ARData *data) {
 void initAnswer(Answer *answer) { initLabels(&answer->name); }
 void freeAnswer(Answer *answer) { freeLabels(&answer->name); }
 
-size_t writeAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer) {
-  size_t s = writeLabels(buf, bufSize, &answer->name);
+size_t writeAnswer(const uint8_t *const orgBuf, uint8_t *const buf,
+                   size_t bufSize, Answer *const answer, OffsetMapping *map) {
+  size_t s = writeLabels(orgBuf, buf, bufSize, &answer->name, map);
 
   ASSERT(bufSize - s >= 12);
 
@@ -263,11 +293,12 @@ void freeAnswers(Answers *answers) {
   free_vector(answers);
 }
 
-size_t writeAnswers(uint8_t *const buf, size_t bufSize,
-                    Answers *const answers) {
+size_t writeAnswers(const uint8_t *const orgBuf, uint8_t *const buf,
+                    size_t bufSize, Answers *const answers,
+                    OffsetMapping *map) {
   size_t off = 0;
   for (each_vector(a, answers)) {
-    off += writeAnswer(buf + off, bufSize - off, a);
+    off += writeAnswer(orgBuf, buf + off, bufSize - off, a, map);
   }
 
   return off;
@@ -300,15 +331,68 @@ size_t parseMessage(const uint8_t *const buf, size_t bufSize,
 size_t writeMessage(uint8_t *const buf, size_t bufSize,
                     Message *const message) {
   ASSERT(bufSize >= MESSAGE_SIZE);
+  OffsetMapping om;
+  initOffsetMapping(&om);
 
   size_t hSize = writeHeader(buf, &message->header);
   ASSERT(hSize == HEADER_SIZE);
 
-  size_t qSize =
-      writeQuestions(buf + hSize, bufSize - hSize, &message->questions);
+  size_t qSize = writeQuestions(buf, buf + hSize, bufSize - hSize,
+                                &message->questions, &om);
 
-  size_t aSize = writeAnswers(buf + hSize + qSize, bufSize - hSize - qSize,
-                              &message->answers);
+  size_t aSize = writeAnswers(buf, buf + hSize + qSize, bufSize - hSize - qSize,
+                              &message->answers, &om);
 
+  freeOffsetMapping(&om);
   return hSize + qSize + aSize;
+}
+
+void initOffsetMapping(OffsetMapping *map) { init_vector(map); }
+void freeOffsetMapping(OffsetMapping *map) { free_vector(map); }
+
+bool isOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
+              OffsetMap *om) {
+  for (each_vector(m, map)) {
+
+    if (len_vector(m->labels) - m->idxLabels !=
+        len_vector(labels) - idxLabels) {
+      continue;
+    }
+    bool done = true;
+
+    for (size_t idxM = m->idxLabels, idxL = idxLabels;
+         idxL < len_vector(labels) && idxM < len_vector(m->labels);
+         idxL += 1, idxM += 1) {
+
+      Label ml, pl;
+      get_vector(m->labels, idxM, &ml);
+      get_vector(labels, idxL, &pl);
+
+      if (ml.len != pl.len) {
+        done = false;
+        break;
+      }
+      if (memcmp(ml.str, pl.str, pl.len) != 0) {
+        done = false;
+        break;
+      }
+    }
+
+    if (done) {
+      *om = *m;
+      return true;
+    }
+  }
+  return false;
+}
+
+void pushOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
+                size_t offsetMsg) {
+  OffsetMap om = {
+      .idxLabels = idxLabels,
+      .labels = labels,
+      .offsetMsg = offsetMsg,
+  };
+
+  push_vector(map, om);
 }
