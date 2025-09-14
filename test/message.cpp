@@ -77,6 +77,7 @@ TEST(TestLabel, parsing) {
 
   Label label;
 
+  initLabel(&label);
   parseLabel(buf.data(), buf.size(), &label);
   testLabel(&label, 6, buf.data() + 1, buf.data() + buf.size());
 }
@@ -87,6 +88,7 @@ TEST(TestLabel, writing) {
 
   Label label = {
       6,
+      false,
       res.data() + 1,
   };
 
@@ -112,6 +114,8 @@ TEST(TestLabels, parsing) {
   ASSERT_EQ(2, len_vector(&l));
 
   Label label;
+  initLabel(&label);
+
   get_vector(&l, 0, &label);
 
   testLabel(&label, 6, buf + 1, buf + 7);
@@ -136,6 +140,7 @@ TEST(TestLabels, writing) {
   ASSERT_EQ(2, len_vector(&l));
 
   Label label;
+  initLabel(&label);
   get_vector(&l, 0, &label);
   testLabel(&label, 6, buf + 1, buf + 7);
 
@@ -186,6 +191,7 @@ void setupQuestion(Question *q, std::vector<std::string> &strs) {
 
   for (const auto &p : strs) {
     Label label;
+    initLabel(&label);
     label.str = (const uint8_t *)p.data();
     label.len = p.size();
     push_vector(&q->name, label);

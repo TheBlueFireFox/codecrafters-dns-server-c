@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "message.h"
@@ -11,6 +12,11 @@ uint16_t toHost(uint16_t x) { return (x >> 8) | (x << 8); }
 
 #define getM(buf, off, x, m) (*(buf + off) >> x) & m
 #define getV(buf, off, x) getM(buf, off, x, 0x01)
+
+#define getUint16(buf, off) (((uint16_t)buf[off]) << 8) | buf[off + 1]
+#define getUint32(buf, off)                                                    \
+  (((uint32_t)buf[off]) << 24) | (((uint32_t)buf[off + 1]) << 16) |            \
+      (((uint32_t)buf[off + 2]) << 8) | buf[off + 3]
 
 #define writeUint16(buf, off, v)                                               \
   buf[off] = (uint8_t)(v >> 8);                                                \
@@ -75,9 +81,13 @@ const uint8_t LabelPtrMask = (0b11 << 6);
 
 static size_t isLabelPtr(const uint8_t *const buf, size_t bufSize) {
   ASSERT(bufSize >= 2);
-  if (!(buf[0] & LabelPtrMask)) {
+
+  if ((buf[0] & LabelPtrMask) == 0) {
     return 0;
   }
+
+  ASSERT((buf[0] & LabelPtrMask) == LabelPtrMask);
+
   uint16_t off = (buf[0] & (~LabelPtrMask));
   off <<= 8;
   off |= buf[1];
@@ -91,15 +101,13 @@ void printLabel(Label *label) {
 }
 
 size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label) {
-  if (buf[0] == 0) {
-    return 0;
-  }
-
-  ASSERT(!(buf[0] & LabelPtrMask));
+  ASSERT(buf[0] != 0);
+  ASSERT((buf[0] & LabelPtrMask) == 0);
   ASSERT(buf[0] < bufSize);
 
   label->len = buf[0];
   label->str = buf + 1;
+  label->owned = false;
 
   return label->len + 1;
 }
@@ -110,14 +118,33 @@ size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label) {
 
   buf[0] = (uint8_t)label->len;
 
-  memcpy(buf + 1, label->str, label->len);
+  const uint8_t *ptr = label->owned ? label->string : label->str;
+
+  memcpy(buf + 1, ptr, label->len);
 
   return len;
 }
 
+void initLabel(Label *label) {
+  label->owned = false;
+  label->str = NULL;
+  label->len = 0;
+}
+
+void freeLabel(Label *label) {
+  if (label->owned) {
+    free(label->string);
+  }
+}
+
 void initLabels(Labels *labels) { init_vector(labels); }
 
-void freeLabels(Labels *labels) { free_vector(labels); }
+void freeLabels(Labels *labels) {
+  for (each_vector(l, labels)) {
+    freeLabel(l);
+  }
+  free_vector(labels);
+}
 
 void printLabels(Labels *labels) {
   for (each_vector(l, labels)) {
@@ -129,14 +156,16 @@ size_t parseLabels(const uint8_t *const orgBuf, size_t orgSize,
                    const uint8_t *const buf, size_t bufSize, Labels *labels) {
   size_t i = 0;
   while (buf[i] != '\0') {
-    Label l;
     size_t off = isLabelPtr(buf + i, bufSize - i);
 
     if (off) {
-      parseLabels(orgBuf, orgSize, orgBuf + off, bufSize - off, labels);
+      parseLabels(orgBuf, orgSize, orgBuf + off, orgSize - off, labels);
       i += 2;
       return i;
     }
+
+    Label l;
+    initLabel(&l);
 
     size_t s = parseLabel(buf + i, bufSize - i, &l);
     push_vector(labels, l);
@@ -151,13 +180,14 @@ size_t writeLabels(const uint8_t *const orgBuf, uint8_t *const buf,
   size_t off = 0;
   for (size_t idx = 0; idx < len_vector(labels); idx++) {
     Label l;
+    initLabel(&l);
 
     get_vector(labels, idx, &l);
 
-    OffsetMap om;
+    OffsetMap om = {0};
     if (isOffset(map, labels, idx, &om)) {
-      buf[off] = 0xc0 | (om.offsetMsg >> 8);
-      buf[off + 1] = om.offsetMsg;
+      buf[off] = 0xc0 | (uint8_t)(om.offsetMsg >> 8);
+      buf[off + 1] = (uint8_t)om.offsetMsg;
       off += 2;
       return off;
     }
@@ -236,6 +266,17 @@ size_t writeQuestions(const uint8_t *const orgBuf, uint8_t *const buf,
   return off;
 }
 
+size_t parseARData(const uint8_t *const buf, size_t bufSize,
+                   ARData *const data) {
+  ASSERT(bufSize >= 4);
+
+  for (size_t i = 0; i < 4; i += 1) {
+    data->ip[i] = buf[i];
+  }
+
+  return 4;
+}
+
 size_t writeARData(uint8_t *const buf, size_t bufSize, ARData *data) {
   ASSERT(bufSize >= 4);
 
@@ -249,8 +290,35 @@ size_t writeARData(uint8_t *const buf, size_t bufSize, ARData *data) {
 void initAnswer(Answer *answer) { initLabels(&answer->name); }
 void freeAnswer(Answer *answer) { freeLabels(&answer->name); }
 
+size_t parseAnswer(const uint8_t *const orgBuf, size_t orgBufSize,
+                   const uint8_t *const buf, size_t bufSize,
+                   Answer *const answer) {
+  size_t s = parseLabels(orgBuf, orgBufSize, buf, bufSize, &answer->name);
+  ASSERT(bufSize - s >= 12);
+  answer->qtype = getUint16(buf, s);
+  s += 2;
+  answer->qclass = getUint16(buf, s);
+  s += 2;
+  answer->ttl = getUint32(buf, s);
+  s += 4;
+  answer->rdlength = getUint16(buf, s);
+  s += 2;
+
+  switch (answer->qtype) {
+  case A:
+    s += parseARData(buf + s, bufSize - s, &answer->rdata.ardata);
+    break;
+  default:
+    printf("Unsupported type %d\n", answer->qtype);
+    return 0;
+  }
+
+  return s;
+}
+
 size_t writeAnswer(const uint8_t *const orgBuf, uint8_t *const buf,
                    size_t bufSize, Answer *const answer, OffsetMapping *map) {
+
   size_t s = writeLabels(orgBuf, buf, bufSize, &answer->name, map);
 
   ASSERT(bufSize - s >= 12);
@@ -274,7 +342,7 @@ size_t writeAnswer(const uint8_t *const orgBuf, uint8_t *const buf,
     rdlength = writeARData(buf + s, bufSize - s, &answer->rdata.ardata);
     break;
   default:
-    printf("Unsupported type %d", answer->qtype);
+    printf("Unsupported type %d\n", answer->qtype);
     return 0;
   }
 
@@ -291,6 +359,25 @@ void freeAnswers(Answers *answers) {
     freeAnswer(a);
   }
   free_vector(answers);
+}
+
+size_t parseAnswers(const uint8_t *const orgBuf, size_t orgSize,
+                    const uint8_t *const buf, size_t bufSize, Answers *answers,
+                    size_t ancount) {
+
+  size_t off = 0;
+  for (size_t i = 0; i < ancount; i += 1) {
+    Answer a;
+    initAnswer(&a);
+    off += parseAnswer(orgBuf, orgSize, buf + off, bufSize - off, &a);
+    if (off == 0) {
+      freeAnswer(&a);
+      return 0;
+    }
+    push_vector(answers, a);
+  }
+
+  return off;
 }
 
 size_t writeAnswers(const uint8_t *const orgBuf, uint8_t *const buf,
@@ -311,8 +398,8 @@ void initMessage(Message *message) {
 }
 
 void freeMessage(Message *message) {
-  freeQuestions(&message->questions);
   freeAnswers(&message->answers);
+  freeQuestions(&message->questions);
 }
 
 size_t parseMessage(const uint8_t *const buf, size_t bufSize,
@@ -322,10 +409,15 @@ size_t parseMessage(const uint8_t *const buf, size_t bufSize,
 
   size_t hSize = parseHeader(buf, &message->header);
   ASSERT(hSize == HEADER_SIZE);
+
   size_t qSize = parseQuestions(buf, bufSize, buf + hSize, bufSize - hSize,
                                 &message->questions, message->header.qdcount);
 
-  return hSize + qSize;
+  size_t aSize =
+      parseAnswers(buf, bufSize, buf + hSize + qSize, bufSize - hSize - qSize,
+                   &message->answers, message->header.ancount);
+
+  return hSize + qSize + aSize;
 }
 
 size_t writeMessage(uint8_t *const buf, size_t bufSize,
@@ -365,6 +457,9 @@ bool isOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
          idxL += 1, idxM += 1) {
 
       Label ml, pl;
+      initLabel(&ml);
+      initLabel(&pl);
+
       get_vector(m->labels, idxM, &ml);
       get_vector(labels, idxL, &pl);
 
@@ -372,7 +467,11 @@ bool isOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
         done = false;
         break;
       }
-      if (memcmp(ml.str, pl.str, pl.len) != 0) {
+
+      const uint8_t *mptr = ml.owned ? ml.str : ml.string;
+      const uint8_t *pptr = pl.owned ? pl.str : pl.string;
+
+      if (memcmp(mptr, pptr, pl.len) != 0) {
         done = false;
         break;
       }

@@ -92,7 +92,11 @@ enum Class {
 
 struct Label {
   size_t len;
-  const uint8_t *str;
+  bool owned;
+  union {
+    const uint8_t *str;
+    uint8_t *string;
+  };
 };
 
 typedef struct Label Label;
@@ -102,6 +106,9 @@ void printLabel(Label *label);
 size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label);
 
 size_t writeLabel(uint8_t *const buf, size_t bufSize, Label *const label);
+
+void initLabel(Label *label);
+void freeLabel(Label *label);
 
 typedef Vector(Label) Labels;
 
@@ -123,7 +130,6 @@ bool isOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
 
 void pushOffset(OffsetMapping *map, Labels *labels, size_t idxLabels,
                 size_t offsetMsg);
-
 
 void initLabels(Labels *labels);
 void freeLabels(Labels *labels);
@@ -183,10 +189,10 @@ struct ARData {
   uint8_t ip[4];
 };
 
-// size_t parseARData(uint8_t *const buf, size_t bufSize, ARData *const data);
-
 typedef struct ARData ARData;
 
+size_t parseARData(const uint8_t *const buf, size_t bufSize,
+                   ARData *const data);
 size_t writeARData(uint8_t *const buf, size_t bufSize, ARData *data);
 
 struct Answer {
@@ -205,7 +211,9 @@ typedef struct Answer Answer;
 void initAnswer(Answer *answer);
 void freeAnswer(Answer *answer);
 
-// size_t parseAnswer(uint8_t *const buf, size_t bufSize, Answer *const answer);
+size_t parseAnswer(const uint8_t *const orgBuf, size_t orgSize,
+                   const uint8_t *const buf, size_t bufSize,
+                   Answer *const answer);
 
 size_t writeAnswer(const uint8_t *const orgBuf, uint8_t *const buf,
                    size_t bufSize, Answer *const answer, OffsetMapping *map);
@@ -215,9 +223,9 @@ typedef Vector(Answer) Answers;
 void initAnswers(Answers *answers);
 void freeAnswers(Answers *answers);
 
-// size_t parseAnswers(const uint8_t*const orgBuf, size_t orgSize, const uint8_t
-// *const buf, size_t bufSize,
-//                       Questions *questions, size_t ancount);
+size_t parseAnswers(const uint8_t *const orgBuf, size_t orgSize,
+                    const uint8_t *const buf, size_t bufSize, Answers *answers,
+                    size_t ancount);
 
 size_t writeAnswers(const uint8_t *const orgBuf, uint8_t *const buf,
                     size_t bufSize, Answers *const answers, OffsetMapping *map);
