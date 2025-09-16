@@ -95,9 +95,21 @@ static size_t isLabelPtr(const uint8_t *const buf, size_t bufSize) {
 }
 
 void printLabel(Label *label) {
+  const uint8_t *ptr = label->owned ? label->string : label->str;
+
   for (size_t i = 0; i < label->len; i += 1) {
-    printf("%c", label->str[i]);
+    printf("%c", ptr[i]);
   }
+}
+
+void copyLabel(Label *src, Label *dst) {
+
+  dst->string = malloc(src->len);
+  ASSERT(dst->string != NULL);
+  memcpy(dst->string, src->str, src->len);
+
+  dst->len = src->len;
+  dst->owned = true;
 }
 
 size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label) {

@@ -7,26 +7,22 @@
 #include "utils.h"
 #include "vector.h"
 
-static void handleQuestion(Message *msg, size_t idxQ, Question *qn) {
-  Question q;
-  get_vector(&msg->questions, idxQ, &q);
-
-  for (size_t i = 0; i < len_vector(&q.name); i += 1) {
-    Label l;
-    initLabel(&l);
-    get_vector(&q.name, i, &l);
-    push_vector(&qn->name, l);
+static void copyQuestion(Question *src, Question *dest) {
+  for (each_vector(l, &src->name)) {
+    Label b;
+    copyLabel(l, &b);
+    push_vector(&dest->name, b);
   }
-  qn->qtype = q.qtype;
-  qn->qclass = q.qclass;
+
+  dest->qtype = src->qtype;
+  dest->qclass = src->qclass;
 }
 
 static size_t handleQuestions(Message *msg, Questions *res) {
-  for (size_t i = 0; i < len_vector(&msg->questions); i += 1) {
-    Question qn;
+  for (each_vector(q, &msg->questions)) {
+    Question qn = {0};
     initQuestion(&qn);
-    handleQuestion(msg, i, &qn);
-
+    copyQuestion(q, &qn);
     push_vector(res, qn);
   }
   return len_vector(res);
@@ -43,7 +39,6 @@ static void msgSetupHeader(Message *mIn, Message *mOut) {
 
 static size_t forwardMsg(ForwardServerAddr *fsa, uint8_t *buf, size_t msgSize,
                          size_t bufSize) {
-
   printf("Forward Sending :\n");
   printHex(buf, msgSize);
 
@@ -65,22 +60,10 @@ static size_t forwardMsg(ForwardServerAddr *fsa, uint8_t *buf, size_t msgSize,
 }
 
 static void copyAnswer(Answer *src, Answer *dest) {
-  for (size_t i = 0; i < len_vector(&src->name); i += 1) {
-    Label l;
-    initLabel(&l);
-
-    get_vector(&src->name, i, &l);
-
-    const uint8_t *ptr = l.str;
-
-    l.string = malloc(l.len);
-    ASSERT(l.string != NULL);
-
-    memcpy(l.string, ptr, l.len);
-
-    l.owned = true;
-
-    push_vector(&dest->name, l);
+  for (each_vector(l, &src->name)) {
+    Label b;
+    copyLabel(l, &b);
+    push_vector(&dest->name, b);
   }
 
   dest->qtype = src->qtype;
@@ -92,23 +75,29 @@ static void copyAnswer(Answer *src, Answer *dest) {
 
 static size_t handleAnswers(Message *msg, Answers *res,
                             ForwardServerAddr *fsa) {
+  uint8_t buf[MESSAGE_SIZE];
+
   for (size_t i = 0; i < len_vector(&msg->questions); i += 1) {
     // 1) create Message out (via current question)
-    Message mOut, mIn;
+    Message mOut = {0}, mIn = {0};
     initMessage(&mIn);
     initMessage(&mOut);
+
     // 1.1) setup Message mIn Header
     msgSetupHeader(msg, &mOut);
     msg->header.id += 1 * (1 + i);
 
     // 1.2) setup Question
-    Question q;
-    handleQuestion(msg, i, &q);
-    push_vector(&mOut.questions, q);
+    Question qIn, qOut;
+    get_vector(&msg->questions, i, &qIn);
+
+    initQuestion(&qOut);
+    copyQuestion(&qIn, &qOut);
+    push_vector(&mOut.questions, qOut);
+
     mOut.header.qdcount = len_vector(&mOut.questions);
     mOut.header.qr = QRQuery;
 
-    uint8_t buf[MESSAGE_SIZE] = {0};
     size_t msgSize = writeMessage(buf, MESSAGE_SIZE, &mOut);
 
     // 2) send Message to forward server
@@ -140,12 +129,11 @@ size_t processing(const uint8_t *bufIn, size_t bufInSize, uint8_t *bufOut,
 
   ASSERT(bufOutSize == 512);
 
-  Message mIn = {0};
+  Message mIn = {0}, mOut = {0};
   initMessage(&mIn);
-  (void)parseMessage(bufIn, bufInSize, &mIn);
-
-  Message mOut = {0};
   initMessage(&mOut);
+
+  (void)parseMessage(bufIn, bufInSize, &mIn);
 
   msgSetupHeader(&mIn, &mOut);
 

@@ -51,8 +51,13 @@ Module.symvers
 Mkfile.old
 dkms.conf
 
+# Custom
 build
 vcpkg_installed
 
 vcpkg-manifest-install.log
 .cache/
+
+.gdb_history
+valgrind-out.txt
+

@@ -102,6 +102,7 @@ struct Label {
 typedef struct Label Label;
 
 void printLabel(Label *label);
+void copyLabel(Label *src, Label *dst);
 
 size_t parseLabel(const uint8_t *const buf, size_t bufSize, Label *label);
 
